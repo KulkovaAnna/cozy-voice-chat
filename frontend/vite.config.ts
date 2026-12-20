@@ -10,7 +10,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
-      react({ jsxImportSource: "@emotion/react" }),
+      react({
+        jsxImportSource: "@emotion/react",
+        babel: { plugins: ["@emotion/babel-plugin"] },
+      }),
       VitePWA({
         // Стратегия generateSW: service worker генерируется workbox-build
         // по готовому спискуPrecache-файлов, свой sw-код не нужен.
