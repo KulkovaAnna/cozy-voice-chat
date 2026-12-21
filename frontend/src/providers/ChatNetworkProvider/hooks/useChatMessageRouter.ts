@@ -28,6 +28,8 @@ type RouterParams = {
   handleMusicStateChanged: (data: ServerMessage) => void;
   // Стадия выполнения моей слэш-команды
   handleCommandStatus: (data: ServerMessage) => void;
+  // Приглашение от аддона
+  handleAddonInvite: (data: ServerMessage) => void;
   // Ошибки от сервера
   handleError: (data: ServerMessage) => void;
 };
@@ -133,6 +135,10 @@ export function useChatMessageRouter(params: RouterParams) {
         }
         case "me::command-status": {
           params.handleCommandStatus(data);
+          break;
+        }
+        case "all::lobby::addon-invite": {
+          params.handleAddonInvite(data);
           break;
         }
         case "error": {

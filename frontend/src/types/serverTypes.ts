@@ -80,3 +80,37 @@ export type CommandStatus = {
   status: "started" | "running" | "done";
   text: string;
 };
+
+/** Параметры окна, в котором открывается UI аддона */
+export type AddonLaunchWindow = {
+  name?: string;
+  width?: number;
+  height?: number;
+};
+
+/** Как открыть UI аддона (порт и путь задаёт манифест аддона) */
+export type AddonLaunch = {
+  port: number;
+  protocol?: "inherit" | "http" | "https";
+  path?: string;
+  /** Какие данные игрока подставить в query-параметры */
+  query?: Array<"name" | "id">;
+  /** Подпись кнопки запуска */
+  label?: string;
+  window?: AddonLaunchWindow;
+};
+
+/** Приглашение от аддона (all::lobby::addon-invite) */
+export type AddonInvite = {
+  addonId: string;
+  icon: string | null;
+  /** Заголовок с уже подставленным именем отправителя */
+  title: string;
+  description: string | null;
+  launch: AddonLaunch;
+  from: {
+    id: string;
+    name: string | null;
+  };
+  timestamp: string;
+};

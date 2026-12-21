@@ -1,4 +1,5 @@
 export * from "./AcceptCallModal";
+export * from "./AddonInvite";
 export * from "./CallButton";
 export * from "./CardCustomization";
 export * from "./CommandSuggest";

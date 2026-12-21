@@ -6,6 +6,23 @@ dotenv.config({ path: path.join(__dirname, '../../.env') });
 const toInt = (value: string | undefined): number | undefined =>
   value !== undefined ? parseInt(value, 10) : undefined;
 
+/**
+ * Корень репозитория (папка cozy-voice-chat): из него разрешаются
+ * относительные пути ADDONS_DIRS (`addons` → <репозиторий>/addons).
+ * Путь одинаков в src (dev) и dist.
+ */
+const REPO_ROOT = path.resolve(__dirname, '../../..');
+
+/** Каталоги аддонов через запятую; относительные пути — от корня репозитория */
+const parseAddonDirs = (value: string | undefined): string[] => {
+  const raw = value ?? 'addons';
+  return raw
+    .split(',')
+    .map((dir) => dir.trim())
+    .filter((dir) => dir.length > 0)
+    .map((dir) => path.resolve(REPO_ROOT, dir));
+};
+
 export interface AppConfig {
   server: {
     port: number;
@@ -30,6 +47,10 @@ export interface AppConfig {
     maxMembers: number;
     /** Максимум одновременных групповых комнат */
     maxRooms: number;
+  };
+  addons: {
+    /** Каталоги с аддонами (addon.json); пути уже абсолютные */
+    dirs: string[];
   };
 }
 
@@ -72,6 +93,10 @@ const config: AppConfig = {
   calls: {
     maxMembers: toInt(process.env.MAX_CALL_MEMBERS) ?? 6,
     maxRooms: toInt(process.env.MAX_ROOMS) ?? 20,
+  },
+
+  addons: {
+    dirs: parseAddonDirs(process.env.ADDONS_DIRS),
   },
 };
 

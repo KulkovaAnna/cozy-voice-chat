@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import type { Server as HttpServer } from 'http';
 import type { IncomingMessage } from 'http';
 
@@ -133,6 +136,43 @@ let CallManager: any;
 let signalingServer: any;
 let lobby: any;
 let callMgr: any;
+/** Временная папка с манифестом тестового аддона */
+let addonDir: string | null = null;
+
+/** Манифест тестового аддона: две команды */
+const TEST_ADDON_MANIFEST = {
+  id: 'demo',
+  name: 'Демо',
+  icon: '🎈',
+  slashCommands: [
+    {
+      name: 'demo',
+      description: 'Запустить демо для всех в лобби',
+      response: '🎈 Демо запущено — приглашение отправлено всем в лобби.',
+      invite: {
+        title: '{{from}} запустил демо',
+        description:
+          'Демо откроется в отдельном окне — звонок и чат останутся здесь.',
+        launch: {
+          port: 4190,
+          protocol: 'inherit',
+          path: '/',
+          query: ['name', 'id'],
+          label: 'Играть',
+        },
+      },
+    },
+    {
+      name: 'demo-duel',
+      description: 'Запустить дуэль в демо',
+      response: 'Дуэль запущена',
+      invite: {
+        title: '{{from}} запустил дуэль «Демо»',
+        launch: { port: 4191 },
+      },
+    },
+  ],
+};
 
 async function setupCall() {
   const ws1 = await simulateConnection('10.0.0.1');
@@ -188,7 +228,30 @@ describe('SignalingServer', () => {
     const SlashCommandRegistry = (
       await import('../../src/signaling-v2/SlashCommands')
     ).SlashCommandRegistry;
-    signalingServer.setSlashCommands(new SlashCommandRegistry());
+    const slashCommands = new SlashCommandRegistry();
+    signalingServer.setSlashCommands(slashCommands);
+
+    // Реестр аддонов с манифестом из временной папки
+    const AddonRegistry = (
+      await import('../../src/app/modules/addons/addon-registry.service')
+    ).default;
+    addonDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvc-addon-'));
+    fs.writeFileSync(
+      path.join(addonDir, 'addon.json'),
+      JSON.stringify(TEST_ADDON_MANIFEST),
+      'utf8',
+    );
+    const addons = new AddonRegistry([addonDir]);
+    addons.loadAll();
+    addons.registerCommandsInto(slashCommands);
+    signalingServer.setAddons(addons);
+  });
+
+  afterEach(() => {
+    if (addonDir) {
+      fs.rmSync(addonDir, { recursive: true, force: true });
+      addonDir = null;
+    }
   });
 
   // ─── connection ───────────────────────────────────────────────
@@ -1368,6 +1431,124 @@ describe('SignalingServer', () => {
         (m: any) => m.type === 'all::call::new-message' && m.data.isSystem,
       );
       expect(error.data.text).toContain('сбой yt-dlp');
+    });
+  });
+
+  // ─── Приглашение от аддона ────────────────────────────────────
+  describe('addon invite', () => {
+    it('should broadcast /demo invite to the whole lobby', async () => {
+      const { ws1, ws2, alice } = await setupCall();
+
+      // Третий участник — только в лобби, без звонка
+      const ws3 = await simulateConnection('10.0.0.3');
+      await sendMessage(ws3, 'lobby::join', {
+        personalInfo: { name: 'Carol' },
+      });
+
+      await sendMessage(ws1, 'call::send-message', {
+        callId: callIdOf(ws1),
+        text: '/demo',
+      });
+
+      for (const ws of [ws1, ws2, ws3]) {
+        const invite = getSent(ws).find(
+          (m: any) => m.type === 'all::lobby::addon-invite',
+        );
+        expect(invite).toBeDefined();
+        expect(invite.data).toMatchObject({
+          addonId: 'demo',
+          icon: '🎈',
+          title: 'Alice запустил демо',
+          description:
+            'Демо откроется в отдельном окне — звонок и чат останутся здесь.',
+          launch: {
+            port: 4190,
+            protocol: 'inherit',
+            path: '/',
+            query: ['name', 'id'],
+            label: 'Играть',
+          },
+          from: { id: alice.id, name: 'Alice' },
+        });
+      }
+
+      // Ответ команды видит только инициатор
+      const answer = getSent(ws1).find(
+        (m: any) => m.type === 'all::call::new-message' && m.data.isSystem,
+      );
+      expect(answer.data.text).toContain('Демо');
+      expect(
+        getSent(ws3).some(
+          (m: any) => m.type === 'all::call::new-message' && m.data.isSystem,
+        ),
+      ).toBe(false);
+    });
+
+    it('should use launch of the invoked addon command', async () => {
+      const { ws1 } = await setupCall();
+
+      await sendMessage(ws1, 'call::send-message', {
+        callId: callIdOf(ws1),
+        text: '/demo-duel',
+      });
+
+      const invite = getSent(ws1).find(
+        (m: any) => m.type === 'all::lobby::addon-invite',
+      );
+      expect(invite).toBeDefined();
+      expect(invite.data.title).toBe('Alice запустил дуэль «Демо»');
+      expect(invite.data.launch.port).toBe(4191);
+    });
+
+    it('should run every action returned by the command', async () => {
+      const { ws1 } = await setupCall();
+
+      signalingServer.getSlashCommands().register({
+        name: 'multi',
+        description: 'Два приглашения',
+        handler: () => ({
+          text: 'Готово',
+          actions: [
+            { type: 'addon-invite', addonId: 'demo', command: 'demo' },
+            { type: 'addon-invite', addonId: 'demo', command: 'demo-duel' },
+          ],
+        }),
+      });
+
+      await sendMessage(ws1, 'call::send-message', {
+        callId: callIdOf(ws1),
+        text: '/multi',
+      });
+
+      const invites = getSent(ws1).filter(
+        (m: any) => m.type === 'all::lobby::addon-invite',
+      );
+      expect(invites).toHaveLength(2);
+      expect(invites.map((m: any) => m.data.launch.port)).toEqual([4190, 4191]);
+    });
+
+    it('should skip invite when addon is unknown', async () => {
+      const { ws1 } = await setupCall();
+
+      signalingServer.getSlashCommands().register({
+        name: 'ghost',
+        description: 'Несуществующий аддон',
+        handler: () => ({
+          text: 'Призрак',
+          actions: [
+            { type: 'addon-invite', addonId: 'ghost', command: 'ghost' },
+          ],
+        }),
+      });
+
+      await sendMessage(ws1, 'call::send-message', {
+        callId: callIdOf(ws1),
+        text: '/ghost',
+      });
+
+      expect(
+        getSent(ws1).some((m: any) => m.type === 'all::lobby::addon-invite'),
+      ).toBe(false);
     });
   });
   // ─── Единый жизненный цикл звонка ─────────────────────────────

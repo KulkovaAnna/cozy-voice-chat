@@ -28,6 +28,7 @@ import {
 } from "@cvc/utils/notifications";
 
 import type {
+  AddonInvite,
   CardAppearance,
   CommandStatus,
   MessageDto,
@@ -67,6 +68,8 @@ export function ChatNetworkProvider(props: PropsWithChildren) {
   const [commandStatus, setCommandStatus] = useState<CommandStatus | null>(
     null,
   );
+  const [addonInvite, setAddonInvite] = useState<AddonInvite | null>(null);
+  const dismissAddonInvite = useCallback(() => setAddonInvite(null), []);
   const [roomJoinError, setRoomJoinError] = useState<string | null>(null);
   const clearRoomJoinError = useCallback(() => setRoomJoinError(null), []);
   const [lobbyJoinError, setLobbyJoinError] = useState<LobbyJoinError | null>(
@@ -415,6 +418,42 @@ export function ChatNetworkProvider(props: PropsWithChildren) {
     );
   }, []);
 
+  /**
+   * Приглашение от аддона (all::lobby::addon-invite).
+   * Приходит по слэш-команде аддона и показывается модалкой; заголовок и
+   * параметры запуска уже собраны сервером из манифеста.
+   */
+  const handleAddonInvite = useCallback((data: ServerMessage) => {
+    const payload = data.data as Partial<AddonInvite> | undefined;
+    if (
+      !payload ||
+      typeof payload.addonId !== "string" ||
+      typeof payload.title !== "string" ||
+      !payload.launch ||
+      typeof payload.launch.port !== "number"
+    ) {
+      return;
+    }
+
+    setAddonInvite({
+      addonId: payload.addonId,
+      icon: typeof payload.icon === "string" ? payload.icon : null,
+      title: payload.title,
+      description:
+        typeof payload.description === "string" ? payload.description : null,
+      launch: payload.launch,
+      from: {
+        id: typeof payload.from?.id === "string" ? payload.from.id : "",
+        name:
+          typeof payload.from?.name === "string" ? payload.from.name : null,
+      },
+      timestamp:
+        typeof payload.timestamp === "string"
+          ? payload.timestamp
+          : new Date().toISOString(),
+    });
+  }, []);
+
   /** Любой запуск звонка: callInfo обновляется, звонок сохранит эффект выше */
   const handleCallStarted = useCallback(
     (data: ServerMessage) => {
@@ -698,6 +737,7 @@ export function ChatNetworkProvider(props: PropsWithChildren) {
     handleNewMessage,
     handleMusicStateChanged,
     handleCommandStatus,
+    handleAddonInvite,
     handleError,
   });
 
@@ -722,6 +762,8 @@ export function ChatNetworkProvider(props: PropsWithChildren) {
         remoteScreenStream,
         remoteStreams,
         commandStatus,
+        addonInvite,
+        dismissAddonInvite,
         roomJoinError,
         clearRoomJoinError,
         lobbyJoinError,

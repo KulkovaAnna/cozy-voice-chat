@@ -1,5 +1,6 @@
 export * from "./activeRoom";
 export * from "./adapters";
+export * from "./addonUrl";
 export * from "./attachments";
 export * from "./cardAppearance";
 export * from "./carousel";

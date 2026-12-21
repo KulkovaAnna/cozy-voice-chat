@@ -28,9 +28,15 @@ describe('SlashCommandRegistry', () => {
       });
 
       const commands = registry.list();
-      // help + play (из COMMANDS) + ping = 3
+      // help + play (ядро) + ping = 3
       expect(commands).toHaveLength(3);
       expect(commands.find((c) => c.name === 'ping')).toBeDefined();
+    });
+
+    it('should detect registered commands with has()', () => {
+      expect(registry.has('help')).toBe(true);
+      expect(registry.has('HELP')).toBe(true);
+      expect(registry.has('missing')).toBe(false);
     });
 
     it('should allow overwriting an existing command', () => {
@@ -146,6 +152,37 @@ describe('SlashCommandRegistry', () => {
       expect(result).toBeNull();
     });
 
+    it('should pass actions through unchanged', async () => {
+      const actions = [
+        { type: 'addon-invite' as const, addonId: 'demo', command: 'demo' },
+      ];
+      registry.register({
+        name: 'addon-cmd',
+        description: 'Команда аддона',
+        handler: () => ({ text: 'ok', actions }),
+      });
+
+      const result = await registry.execute(
+        'addon-cmd',
+        '',
+        'user-1',
+        'call-1',
+      );
+      expect(result).toEqual({ text: 'ok', actions });
+    });
+
+    it('should list dynamically registered commands in /help', async () => {
+      registry.register({
+        name: 'ping',
+        description: 'Проверить доступность бота',
+        handler: () => ({ text: 'pong' }),
+      });
+
+      const result = await registry.execute('help', '', 'user-1', 'call-1');
+      expect(result?.text).toContain('/play');
+      expect(result?.text).toContain('/ping');
+    });
+
     it('should return promise (async handler)', async () => {
       registry.register({
         name: 'slow',
@@ -205,7 +242,7 @@ describe('SlashCommandRegistry', () => {
     });
 
     it('should return all commands when query is empty', () => {
-      // help + play (из COMMANDS) + ping + status + debug-info = 5
+      // help + play (ядро) + ping + status + debug-info = 5
       const result = registry.search('', 1, 10);
       expect(result.items).toHaveLength(5);
       expect(result.total).toBe(5);

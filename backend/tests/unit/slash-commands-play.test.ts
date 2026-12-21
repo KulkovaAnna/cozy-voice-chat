@@ -11,6 +11,7 @@ const ytDlpMock = vi.hoisted(() => ({
 vi.mock('../../src/app/modules/music-player/yt-dlp', () => ytDlpMock);
 
 import { COMMANDS } from '../../src/signaling-v2/SlashCommands/commands';
+import { SlashCommandRegistry } from '../../src/signaling-v2/SlashCommands';
 import musicPlayerService, {
   MAX_QUEUE_SIZE,
 } from '../../src/app/modules/music-player/music-player.service';
@@ -211,15 +212,10 @@ describe('/play command', () => {
   // ─── /help ───────────────────────────────────────────────────
   describe('/help', () => {
     it('should list the play command', async () => {
-      const help = COMMANDS.find((c) => c.name === 'help')!;
-      const result = await (help.handler as Handler)(
-        '',
-        'user-1',
-        TEST_CALL_ID,
-        () => {},
-      );
+      const registry = new SlashCommandRegistry();
+      const result = await registry.execute('help', '', 'user-1', TEST_CALL_ID);
 
-      expect(result.text).toContain('/play');
+      expect(result?.text).toContain('/play');
     });
   });
 });

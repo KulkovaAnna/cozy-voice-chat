@@ -15,6 +15,8 @@ import FileManagerService from './app/modules/file-manager/file-manager.service'
 import FileManagerController from './app/modules/file-manager/file-manager.controller';
 import musicPlayerService from './app/modules/music-player/music-player.service';
 import MusicPlayerRoutes from './app/modules/music-player/music-player.routes';
+import AddonRegistry from './app/modules/addons/addon-registry.service';
+import AddonRegistryRoutes from './app/modules/addons/addon-registry.routes';
 import LobbyManager from './signaling-v2/LobbyManager';
 import CallManager from './signaling-v2/CallManager';
 
@@ -30,6 +32,8 @@ export class VoiceChatServer {
   protected musicPlayerRoutes: MusicPlayerRoutes;
   protected signalingServer: SignalingServer;
   protected slashCommands: SlashCommandRegistry;
+  protected addonRegistry: AddonRegistry;
+  protected addonRegistryRoutes: AddonRegistryRoutes;
 
   constructor() {
     this.app = express();
@@ -52,6 +56,10 @@ export class VoiceChatServer {
     this.musicPlayerService = musicPlayerService;
     this.musicPlayerRoutes = new MusicPlayerRoutes();
     this.slashCommands = new SlashCommandRegistry();
+    this.addonRegistry = new AddonRegistry(config.addons.dirs);
+    this.addonRegistry.loadAll();
+    this.addonRegistry.registerCommandsInto(this.slashCommands);
+    this.addonRegistryRoutes = new AddonRegistryRoutes(this.addonRegistry);
     this.signalingServer = new SignalingServer(
       this.server,
       this.lobbyManager,
@@ -59,6 +67,7 @@ export class VoiceChatServer {
       this.fileManagerService,
     );
     this.signalingServer.setSlashCommands(this.slashCommands);
+    this.signalingServer.setAddons(this.addonRegistry);
 
     this.setupRoutes();
     this.start();
@@ -152,6 +161,11 @@ export class VoiceChatServer {
     this.app.use(
       MusicPlayerRoutes.BASE_URL,
       this.musicPlayerRoutes.getRouter(),
+    );
+
+    this.app.use(
+      AddonRegistryRoutes.BASE_URL,
+      this.addonRegistryRoutes.getRouter(),
     );
   }
 

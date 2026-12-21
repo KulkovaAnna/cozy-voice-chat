@@ -50,13 +50,6 @@ function trackWord(count: number): string {
 
 export const COMMANDS: SlashCommand[] = [
   {
-    name: 'help',
-    description: 'Показать список доступных команд',
-    handler: () => ({
-      text: `Доступные команды:${COMMANDS.map((c) => `\n• /${c.name} — ${c.description}`)}`,
-    }),
-  },
-  {
     name: 'play',
     description: 'Подготовить трек или плейлист по ссылке YouTube/SoundCloud',
     handler: async (args, _senderId, callId, report) => {

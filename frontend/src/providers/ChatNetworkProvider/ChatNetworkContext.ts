@@ -6,7 +6,7 @@ import type {
   TextMessage,
   UserProfile,
 } from "@cvc/types";
-import type { CommandStatus } from "@cvc/types";
+import type { AddonInvite, CommandStatus } from "@cvc/types";
 import type { ProfilePayload } from "./hooks/useChatLobby";
 
 export type LobbyJoinError = {
@@ -35,6 +35,9 @@ export type ChatNetworkContextType = {
   remoteStreams: Map<string, MediaStream>;
   /** Текущая стадия выполнения слэш-команды (только для моих команд) */
   commandStatus: CommandStatus | null;
+  /** Приглашение от аддона */
+  addonInvite: AddonInvite | null;
+  dismissAddonInvite: VoidFunction;
   roomJoinError: string | null;
   clearRoomJoinError: VoidFunction;
   lobbyJoinError: LobbyJoinError | null;
@@ -87,6 +90,8 @@ export const ChatNetworkContext = createContext<ChatNetworkContextType>({
   localScreenStream: null,
   isMyUserScreenSharing: false,
   commandStatus: null,
+  addonInvite: null,
+  dismissAddonInvite: () => {},
   roomJoinError: null,
   clearRoomJoinError: () => {},
   lobbyJoinError: null,

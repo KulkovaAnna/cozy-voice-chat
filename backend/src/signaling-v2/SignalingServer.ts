@@ -22,7 +22,11 @@ import type {
 } from '../types';
 import type { MessageHandler } from './message-handlers';
 import { SlashCommandRegistry } from './SlashCommands';
-import type { SlashCommandResult } from './SlashCommands/types';
+import type {
+  SlashCommandAction,
+  SlashCommandResult,
+} from './SlashCommands/types';
+import type AddonRegistry from '../app/modules/addons/addon-registry.service';
 
 export default class SignalingServer {
   /** Сколько последних сообщений отдавать при входе/возврате в звонок */
@@ -34,6 +38,7 @@ export default class SignalingServer {
   private fileManager: FileManagerService;
   private messageHandlers: Record<string, MessageHandler>;
   private slashCommands: SlashCommandRegistry | null = null;
+  private addonRegistry: AddonRegistry | null = null;
   public rateLimiter = new RateLimiter();
 
   constructor(
@@ -1197,10 +1202,71 @@ export default class SignalingServer {
       data: message,
     });
 
+    // Побочные действия команды (приглашения аддонов и т. п.) выполняются
+    // после ответа инициатору
+    for (const action of result.actions ?? []) {
+      this.handleSlashCommandAction(action, senderId);
+    }
+
     // Если плеер запустился — рассылаем состояние музыки всем в звонке
     if (musicPlayerService.forCall(callId).isPlaying()) {
       this.broadcastMusicState(callId);
     }
+  }
+
+  /**
+   * Выполняет побочное действие слэш-команды.
+   * Новые виды действий добавляются сюда (и в SlashCommandAction).
+   */
+  private handleSlashCommandAction(
+    action: SlashCommandAction,
+    senderId: string,
+  ): void {
+    switch (action.type) {
+      case 'addon-invite': {
+        this.broadcastAddonInvite(action.addonId, action.command, senderId);
+        return;
+      }
+      default: {
+        // Неизвестный тип может прийти из будущих расширений — не роняем
+        console.warn(
+          `Неизвестное действие слэш-команды: ${JSON.stringify(action)}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Рассылает приглашение аддона всему лобби (all::lobby::addon-invite):
+   * его увидят и те, кто не участвует в звонке.
+   */
+  private broadcastAddonInvite(
+    addonId: string,
+    command: string,
+    senderId: string,
+  ): void {
+    if (!this.addonRegistry) {
+      console.warn(`Аддон «${addonId}» пропущен: реестр аддонов не подключён`);
+      return;
+    }
+
+    const sender = this.lobbyManager.getMemberById(senderId);
+    const payload = this.addonRegistry.buildInvitePayload(addonId, command, {
+      id: senderId,
+      name: sender?.personalInfo?.name ?? null,
+    });
+
+    if (!payload) {
+      console.warn(
+        `Аддон «${addonId}»: нет приглашения для команды /${command}`,
+      );
+      return;
+    }
+
+    this.broadcastToLobby({
+      type: MESSAGE_TYPES.SEND.ALL.LOBBY.ADDON_INVITE,
+      data: payload,
+    });
   }
 
   private handleChangeSpeakingStatus(
@@ -1372,6 +1438,10 @@ export default class SignalingServer {
 
   getSlashCommands(): SlashCommandRegistry | null {
     return this.slashCommands;
+  }
+
+  setAddons(registry: AddonRegistry): void {
+    this.addonRegistry = registry;
   }
 
   /** Graceful shutdown: уведомить всех, закрыть wss */

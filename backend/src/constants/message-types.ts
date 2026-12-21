@@ -35,6 +35,7 @@ export const MESSAGE_TYPES = Object.freeze({
         JOINED: 'all::lobby::joined',
         CLIENT_DISCONNECTED: 'all::lobby::client-disconnected',
         PROFILE_UPDATED: 'all::lobby::profile-updated',
+        ADDON_INVITE: 'all::lobby::addon-invite',
       },
       CALL: {
         CALL_STARTED: 'all::call::started',

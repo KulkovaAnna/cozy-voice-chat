@@ -6,6 +6,22 @@ export class SlashCommandRegistry {
 
   constructor() {
     COMMANDS.forEach((cmd) => this.register(cmd));
+    // /help регистрируется здесь, а не в COMMANDS: список команд собирается
+    // в момент выполнения, поэтому в справку попадают и команды аддонов
+    this.register({
+      name: 'help',
+      description: 'Показать список доступных команд',
+      handler: () => ({
+        text: `Доступные команды:${this.list()
+          .map((c) => `\n• /${c.name} — ${c.description}`)
+          .join('')}`,
+      }),
+    });
+  }
+
+  /** Зарегистрирована ли команда с таким именем (без учёта регистра) */
+  has(name: string): boolean {
+    return this.commands.has(name.toLowerCase());
   }
 
   /** Зарегистрировать команду */
